@@ -1,0 +1,122 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========== تطبيق «من سيربح المليون» ==========
+    // المسؤول الرئيسي في isOwner، وبقية الفريق (مشرفون ومعلمون) يُضافون من داخل التطبيق في مجموعة admins
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function isOwner() { return signedIn() && 'email' in request.auth.token && request.auth.token.email.lower() in ['mhamor@jawatha.edu.sa']; }
+    function inTeam() { return signedIn() && 'email' in request.auth.token
+      && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())); }
+    function teamRole() { return get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.get('role', 'supervisor'); }
+    // isTeacher = any team member (main admin, supervisor or teacher)
+    function isTeacher() { return isOwner() || inTeam(); }
+    function isSupervisor() { return isOwner() || (inTeam() && teamRole() == 'supervisor'); }
+
+    match /admins/{id} {
+      allow read: if signedIn();
+      allow create: if isOwner() || (isSupervisor() && request.resource.data.role == 'teacher');
+      allow update: if isOwner();
+      allow delete: if isOwner() || (isSupervisor() && resource.data.get('role', 'supervisor') == 'teacher');
+    }
+    match /audit/{id} {
+      allow create: if isTeacher() && request.resource.data.by == myEmail();
+      allow read: if isSupervisor();
+      allow update, delete: if false;
+    }
+    match /hiddenQ/{id}  { allow read: if signedIn(); allow write: if isTeacher(); }
+    match /settings/{id} { allow read: if signedIn(); allow write: if isSupervisor(); }
+    match /bank/{id}     { allow read: if signedIn(); allow write: if isTeacher(); }
+    match /students/{id} { allow read, update: if signedIn(); allow create, delete: if isTeacher(); }
+    match /rounds/{id}   { allow read, create, update: if signedIn(); allow delete: if isTeacher(); }
+    match /duels/{id}       { allow read, create, update, delete: if signedIn(); }
+    match /parents/{id}     { allow read, create, update: if signedIn(); allow delete: if isTeacher(); }
+    match /weekly/{id}      { allow read, create, update: if signedIn(); allow delete: if isTeacher(); }
+    match /assignments/{id} { allow read: if signedIn(); allow write: if isTeacher(); }
+
+    // ========== منصة المعلم للاختبارات ==========
+    function pw() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'; }
+    function em() { return request.auth.token.email.lower(); }
+    function isAdmin() {
+      return pw() && (em() in ['mhamor@jawatha.edu.sa']
+        || (exists(/databases/$(database)/documents/config/admins)
+            && em() in get(/databases/$(database)/documents/config/admins).data.emails));
+    }
+    function isStaff() { return pw() && exists(/databases/$(database)/documents/staff/$(em())); }
+    function myRole() { return get(/databases/$(database)/documents/staff/$(em())).data.role; }
+    function member() { return isStaff() || isAdmin(); }
+    function isReviewer() { return isAdmin() || (isStaff() && myRole() != 'teacher'); }
+
+    match /config/admins { allow read: if pw(); allow write: if isAdmin(); }
+    // إيميلات المعلمين: يقرؤها مستخدمو المنصة، ويعدّلها المشرفون ومسؤول القسم
+    match /config/teachers { allow read: if member(); allow write: if isReviewer(); }
+    // جداول المواصفات المعتمدة التي يستوردها المشرفون: يقرؤها الجميع ويعتمدها المشرفون ومسؤول القسم
+    match /config/specs { allow read: if member(); allow write: if isReviewer(); }
+    // مكتبة الكتب المدرسية: يقرؤها مستخدمو المنصة، ويرفعها المشرفون ومسؤول القسم
+    match /books/{bid} { allow read: if member(); allow write: if isReviewer(); }
+    // بنوك الأسئلة المشتركة: يقرؤها كل مستخدمي المنصة، ويرفعها المشرفون ومسؤول القسم
+    match /qbanks/{bid} {
+      allow read: if member();
+      allow write: if isReviewer();
+      match /parts/{pid} { allow read: if member(); allow write: if isReviewer(); }
+    }
+    // أسئلة يرسلها المعلمون إلى البنوك: يكتبها صاحبها، ويراجعها المشرفون ومسؤول القسم
+    match /qsubmit/{uid} {
+      allow read: if member() && (request.auth.uid == uid || isReviewer());
+      allow write: if member() && (request.auth.uid == uid || isReviewer());
+      match /items/{sid} {
+        allow read, delete: if member() && (request.auth.uid == uid || isReviewer());
+        allow create: if member() && request.auth.uid == uid;
+        match /parts/{pid} {
+          allow read, delete: if member() && (request.auth.uid == uid || isReviewer());
+          allow create: if member() && request.auth.uid == uid;
+        }
+      }
+    }
+    match /staff/{mail} {
+      allow read: if isAdmin() || (pw() && em() == mail);
+      allow write: if isAdmin();
+    }
+    // اختبارات كل معلم: له وحده
+    match /data/users/{uid}/{doc} { allow read, write: if member() && request.auth.uid == uid; }
+    // التقارير المرسلة
+    match /reports/{uid} {
+      allow read: if member() && (request.auth.uid == uid || isReviewer());
+      allow write: if member() && request.auth.uid == uid;
+      match /items/{rid} {
+        allow read: if member() && (request.auth.uid == uid || isAdmin() || (isReviewer() && myRole() in resource.data.to));
+        allow create, delete: if member() && request.auth.uid == uid;
+        allow update: if isAdmin()
+          || (isReviewer() && myRole() in resource.data.to
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review']));
+      }
+    }
+
+    // ========== منصة زيارات القسم الأدبي ==========
+    // مشرف القسم = مسؤولو منصة المعلم (isAdmin)، والمنسق = من له وثيقة في lv_staff باسم بريده
+    function lvCoord() { return pw() && exists(/databases/$(database)/documents/lv_staff/$(em())); }
+    function lvMember() { return isAdmin() || lvCoord(); }
+    match /lv_config/{id} { allow read: if lvMember(); allow write: if isAdmin(); }
+    match /lv_staff/{mail} {
+      allow read: if isAdmin() || (pw() && em() == mail);
+      allow write: if isAdmin();
+    }
+    // المعلمون: يرى المنسق معلميه فقط، ويضيفهم ويعدّلهم باسمه
+    match /lv_teachers/{tid} {
+      allow read: if isAdmin() || (lvCoord() && resource.data.coord == em());
+      allow create, update: if isAdmin() || (lvCoord() && request.resource.data.coord == em() && (resource == null || resource.data.coord == em()));
+      allow delete: if isAdmin();
+    }
+    // الزيارات: يكتبها المنسق لمعلميه، ولا يعتمدها إلا مشرف القسم
+    match /lv_visits/{vid} {
+      allow read: if isAdmin() || (lvCoord() && resource.data.coord == em());
+      allow create: if isAdmin() || (lvCoord() && request.resource.data.coord == em() && request.resource.data.status in ['planned', 'draft', 'submitted']);
+      allow update: if isAdmin() || (lvCoord() && resource.data.coord == em() && request.resource.data.coord == em()
+        && (resource.data.status in ['planned', 'draft', 'returned'] && request.resource.data.status in ['planned', 'draft', 'submitted', 'returned']
+            || (resource.data.status in ['submitted', 'approved'] && request.resource.data.status == resource.data.status
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recs', 'sentAt', 'sentTo', 'updated']))));
+      allow delete: if isAdmin() || (lvCoord() && resource.data.coord == em() && resource.data.status in ['planned', 'draft']);
+    }
+  }
+}
