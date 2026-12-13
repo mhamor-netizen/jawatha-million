@@ -1523,6 +1523,7 @@ $("teacherForm").onsubmit = async (ev) => {
       S.uid = "المعلم"; S.role = "owner";
     }
     S.canEdit = true; $("tPass").value = ""; $("tPass2").value = ""; if (S.lite) subAll(); show("admin"); renderAdmin();
+    try { if (S.mode === "firebase" && typeof RAW_DB !== "undefined" && RAW_DB) RAW_DB.collection("audit").add({at:Date.now(), by:String(S.uid || "").toLowerCase(), role:S.role || "", op:"login", col:"session", id:String(S.uid || ""), sum:"تسجيل دخول"}).catch(() => {}); } catch (e) {}
   } catch (e) { $("tErr").textContent = "تعذّر الدخول. تحقق من البريد وكلمة المرور، وإن كانت أول مرة فاختر «مشرف جديد؟ فعّل حسابك»."; }
   finally { $("tBtn").disabled = false; }
 };
@@ -4695,15 +4696,18 @@ document.head.append(el("style", {}, `
 .audit-act{font-weight:700}
 #langBtn{font-weight:700;min-width:44px}
 `));
-const ROLE_T = {owner:"المسؤول الرئيسي", supervisor:"مشرف", teacher:"معلم"};
+const ROLE_T = {owner:"المسؤول الرئيسي", supervisor:"مشرف", principal:"مدير المرحلة", deputy:"وكيل المدرسة", teacher:"معلم"};
+const TITLES = ["principal", "deputy"];
+const roleLabel = (a) => a && a.role !== "teacher" && TITLES.includes(a.title) ? ROLE_T[a.title] : ROLE_T[a && a.role === "teacher" ? "teacher" : "supervisor"];
+const SCHOOL_DOMAIN = "jawatha.edu.sa";
 const isSup = () => S.role === "owner" || S.role === "supervisor";
 // stable key for any question (built-in indexes shift when the bank grows)
 S.qk = (q) => { const str = q.g + "\u0001" + q.s + "\u0001" + q.t; let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; return "q" + h.toString(36) + str.length.toString(36); };
 S.hiddenQ = new Set(); S.hiddenMeta = {};
 
 // ---------- audit log: every write made from the staff panel is recorded ----------
-const AUD_COL = {bank:"بنك الأسئلة", students:"الطلاب", settings:"الإعدادات", admins:"الفريق", assignments:"الاختبارات والواجبات", hiddenQ:"إخفاء الأسئلة", weekly:"تحدي الأسبوع", parents:"أولياء الأمور", rounds:"سجل الجولات", duels:"المبارزات"};
-const AUD_ACT = {create:"إضافة", update:"تعديل", delete:"حذف"};
+const AUD_COL = {session:"الدخول", bank:"بنك الأسئلة", students:"الطلاب", settings:"الإعدادات", admins:"الفريق", assignments:"الاختبارات والواجبات", hiddenQ:"إخفاء الأسئلة", weekly:"تحدي الأسبوع", parents:"أولياء الأمور", rounds:"سجل الجولات", duels:"المبارزات"};
+const AUD_ACT = {create:"إضافة", update:"تعديل", delete:"حذف", login:"دخول"};
 function audSummary(col, id, data, op) {
   data = data || {};
   if (col === "bank") { const q = data.t ? data : (S.bankExtra || []).find((x) => x.id === id) || {}; return (q.t || id).slice(0, 90); }
@@ -4712,7 +4716,7 @@ function audSummary(col, id, data, op) {
       const k = ks[0], r = k ? data.awards[k] : null, a = k ? (AW.find((x) => x.k === k) || {t:k}) : null;
       if (r) return name + " – " + (r.doneAt && !(old[k] || {}).doneAt ? "تسليم" : r.approvedAt && !(old[k] || {}).approvedAt ? "اعتماد" : r.manual && !old[k] ? "منح يدوي" : "تحديث") + " «" + a.t + "»"; }
     return name; }
-  if (col === "admins") return id + (data.role ? " (" + (ROLE_T[data.role] || data.role) + ")" : "");
+  if (col === "admins") return id + (data.role ? " (" + (TITLES.includes(data.title) ? ROLE_T[data.title] : (ROLE_T[data.role] || data.role)) + ")" : "");
   if (col === "hiddenQ") return (data.t || (S.hiddenMeta[id] || {}).t || id).slice(0, 90);
   if (col === "assignments") return data.title || data.t || id;
   return id;
@@ -4762,8 +4766,8 @@ $("adTabs").append(el("button", {class:"tab", role:"tab", "data-at":"staff", "ar
 $("at-settings").after(el("div", {id:"at-staff", class:"grid", hidden:true}));
 $("at-staff").append($("admCard"));
 $("admCard").querySelector("h2").textContent = "فريق العمل";
-$("admCard").querySelector("p").textContent = "أضف عضو الفريق ببريده ودوره، ثم يفتح التطبيق ويختار «دخول المعلم» ← «عضو جديد في الفريق؟ فعّل حسابك» ويضع البريد نفسه وكلمة مرور يختارها. المعلم: الطلاب والجوائز وبنك الأسئلة والاختبارات. المشرف: كل ذلك مع الإعدادات وإضافة المعلمين ومراجعة سجل العمليات. إضافة المشرفين للمسؤول الرئيسي فقط.";
-$("admForm").insertBefore(el("label", {class:"f"}, "الدور", el("select", {class:"i", id:"admRole"}, el("option", {value:"teacher"}, "معلم"), el("option", {value:"supervisor"}, "مشرف"))), $("admBtn"));
+$("admCard").querySelector("p").textContent = "أضف عضو الفريق ببريده ودوره، ثم يفتح التطبيق ويختار «دخول المعلم» ← «عضو جديد في الفريق؟ فعّل حسابك» ويضع البريد نفسه وكلمة مرور يختارها. المعلم: الطلاب والجوائز وبنك الأسئلة والاختبارات. مدير المرحلة ووكيل المدرسة: صلاحيات المشرف نفسها. المشرف: كل ذلك مع الإعدادات وإضافة المعلمين ومراجعة سجل العمليات. إضافة المشرفين للمسؤول الرئيسي فقط.";
+$("admForm").insertBefore(el("label", {class:"f"}, "الدور", el("select", {class:"i", id:"admRole"}, el("option", {value:"teacher"}, "معلم"), el("option", {value:"supervisor"}, "مشرف"), el("option", {value:"principal"}, "مدير المرحلة"), el("option", {value:"deputy"}, "وكيل المدرسة"))), $("admBtn"));
 $("admBtn").textContent = "إضافة إلى الفريق";
 $("at-staff").append(el("div", {class:"card pad grid", id:"audCard"},
   el("div", {style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"}, el("h2", {style:"font-size:18px;margin-inline-end:auto"}, "سجل العمليات"), el("span", {class:"muted num", id:"audCount"})),
@@ -4785,36 +4789,60 @@ renderAdmin = function () {
   if (!sup && (S.adminTab === "staff" || S.adminTab === "settings")) S.adminTab = "overview";
   if (S.adminTab === "staff") {
     for (const b of document.querySelectorAll("[data-at]")) { b.setAttribute("aria-selected", b.dataset.at === "staff"); $("at-" + b.dataset.at).hidden = b.dataset.at !== "staff"; }
-    $("adWho").textContent = (S.uid || "") + " · " + (ROLE_T[S.role] || "") ; renderAdmins(); renderAudit(); return; }
+    $("adWho").textContent = (S.uid || "") + " · " + (S.staff[S.uid] ? roleLabel(S.staff[S.uid]) : (ROLE_T[S.role] || "")) ; renderAdmins(); renderAudit(); return; }
   $("at-staff").hidden = true; _renderAdminV3();
   $("adWho").textContent = (S.uid || "المعلم") + " · " + (ROLE_T[S.role] || "") + " · " + Object.keys(S.students).length + " طالباً";
 };
+// ---------- email check for team members ----------
+function mailIssue(e) {
+  e = String(e || "");
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(e)) return "صيغة البريد غير صحيحة";
+  const dom = e.split("@")[1];
+  if (dom !== SCHOOL_DOMAIN) { const near = /jaw|jwa|jawt|jowa/.test(dom); return near ? "النطاق قريب من نطاق المدرسة: هل المقصود " + SCHOOL_DOMAIN + "؟" : "ليس بريد المدرسة"; }
+  return "";
+}
+function mailState(e, seen) {
+  const bad = mailIssue(e); if (bad) return el("span", {style:"color:var(--bad,#c0392b);font-weight:700;font-size:13px"}, "⚠ " + bad);
+  const t = seen[e]; return t ? el("span", {style:"color:var(--ok,#1e8449);font-size:13px"}, "✓ صحيح · آخر نشاط " + new Date(t).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn", {day:"numeric", month:"short"}))
+    : el("span", {class:"muted", style:"font-size:13px"}, "✓ صحيح · لم يدخل بعد");
+}
+function paintMailCheck(docs, seen) {
+  let box = $("mailCheck"); if (!box) { box = el("div", {id:"mailCheck", class:"muted", style:"font-size:13px;margin:6px 0"}); $("admTbl").closest(".tbl-wrap") ? $("admTbl").closest(".tbl-wrap").before(box) : $("admTbl").before(box); }
+  const all = docs.map((d) => d.id), bad = all.filter((e) => mailIssue(e)), never = all.filter((e) => !mailIssue(e) && !seen[e]);
+  const names = {}; for (const d of docs) { const n = String((d.data() || {}).name || "").trim(); if (n) (names[n] = names[n] || []).push(d.id); }
+  const dup = Object.entries(names).filter(([, v]) => v.length > 1);
+  box.replaceChildren(el("b", {}, "فحص البريد: "), fmt(all.length) + " عضوًا · " + (bad.length ? fmt(bad.length) + " بريد يحتاج تصحيحًا" : "كل الصيغ والنطاقات صحيحة") + " · " + fmt(never.length) + " لم يدخلوا بعد" + (dup.length ? " · اسم مكرر ببريدين: " + dup.map(([n, v]) => n + " (" + v.join("، ") + ")").join(" · ") : ""));
+}
 // staff list (owner: supervisors + teachers; supervisor: teachers)
 S.staff = {};
 renderAdmins = async function () {
   const card = $("admCard"); card.hidden = S.mode !== "firebase"; if (card.hidden) return;
   const owner = S.role === "owner", sup = isSup(); $("admForm").hidden = !sup; $("admErr").textContent = "";
-  $("admRole").querySelector('option[value="supervisor"]').disabled = !owner; if (!owner) $("admRole").value = "teacher";
-  const T = $("admTbl"); T.replaceChildren(el("tr", {}, ...["الاسم", "البريد", "الدور", "أضافه", ""].map((h) => el("th", {}, h))));
-  for (const e of CFG.adminEmails) T.append(el("tr", {}, el("td", {}, "—"), el("td", {dir:"ltr"}, e), el("td", {}, ROLE_T.owner), el("td", {}, ""), el("td", {}, "")));
+  $("admRole").querySelector('option[value="supervisor"]').disabled = !owner; for (const t of TITLES) $("admRole").querySelector('option[value="' + t + '"]').disabled = !owner; if (!owner) $("admRole").value = "teacher";
+  if (!S.audit.length) { try { await loadAudit(); } catch (e) {} }
+  const lastSeen = {}; for (const x of S.audit) if (x.by && !(x.by in lastSeen)) lastSeen[x.by] = x.at;
+  const T = $("admTbl"); T.replaceChildren(el("tr", {}, ...["الاسم", "البريد", "الدور", "حالة البريد", "أضافه", ""].map((h) => el("th", {}, h))));
+  for (const e of CFG.adminEmails) T.append(el("tr", {}, el("td", {}, "—"), el("td", {dir:"ltr"}, e), el("td", {}, ROLE_T.owner), el("td", {}, mailState(e, lastSeen)), el("td", {}, ""), el("td", {}, "")));
   let docs = []; try { docs = (await RAW_DB.collection("admins").get()).docs; } catch (e) { $("admErr").textContent = "تعذّر تحميل قائمة الفريق. تأكد من نشر قواعد الحماية الجديدة في Firebase."; return; }
   S.staff = Object.fromEntries(docs.map((d) => [d.id, d.data()]));
   docs.sort((a, b) => ((a.data().role === "teacher") - (b.data().role === "teacher")) || String(a.data().name || "").localeCompare(String(b.data().name || "")));
-  if (!docs.length) T.append(el("tr", {}, el("td", {colspan:"5", class:"muted"}, "لم يُضف أحد إلى الفريق بعد.")));
+  if (!docs.length) T.append(el("tr", {}, el("td", {colspan:"6", class:"muted"}, "لم يُضف أحد إلى الفريق بعد.")));
+  paintMailCheck(docs, lastSeen);
   for (const d of docs) { const a = d.data(), role = a.role === "teacher" ? "teacher" : "supervisor", canDel = owner || (sup && role === "teacher");
-    T.append(el("tr", {}, el("td", {}, a.name || ""), el("td", {dir:"ltr"}, d.id), el("td", {}, ROLE_T[role]), el("td", {dir:"ltr", class:"muted", style:"font-size:12px"}, a.addedBy || ""),
+    T.append(el("tr", {}, el("td", {}, a.name || ""), el("td", {dir:"ltr"}, d.id), el("td", {}, roleLabel(a)), el("td", {}, mailState(d.id, lastSeen)), el("td", {dir:"ltr", class:"muted", style:"font-size:12px"}, a.addedBy || ""),
       el("td", {}, canDel ? el("button", {class:"btn ghost sm", type:"button", onclick:async () => {
         if (!confirm("إزالة " + (a.name || d.id) + " من الفريق؟")) return;
         try { await S.db.doc("admins/" + d.id).delete(); toast("أُزيل من الفريق"); renderAdmins(); } catch (e) { $("admErr").textContent = "تعذّر الحذف. المشرف يزيل المعلمين فقط، والمسؤول الرئيسي يزيل الجميع."; } }}, "إزالة") : ""))); }
   fillAudWho();
 };
 $("admForm").onsubmit = async (ev) => { ev.preventDefault(); $("admErr").textContent = "";
-  const email = $("admEmail").value.trim().toLowerCase(), name = $("admName").value.trim(), role = S.role === "owner" ? $("admRole").value : "teacher";
+  const email = $("admEmail").value.trim().toLowerCase().replace(/\s+/g, ""), name = $("admName").value.trim(), pick = S.role === "owner" ? $("admRole").value : "teacher", role = TITLES.includes(pick) ? "supervisor" : pick, title = TITLES.includes(pick) ? pick : "";
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $("admErr").textContent = "اكتب بريدًا إلكترونيًا صحيحًا."; return; }
   if (isOwnerEmail(email)) { $("admErr").textContent = "هذا البريد هو المسؤول الرئيسي."; return; }
   if (S.staff[email]) { $("admErr").textContent = "هذا البريد مضاف إلى الفريق من قبل."; return; }
+  if (!email.endsWith("@" + SCHOOL_DOMAIN) && !confirm("البريد " + email + " ليس من نطاق المدرسة (" + SCHOOL_DOMAIN + "). هل هو صحيح؟ تأكد من كتابته قبل الإضافة.")) return;
   $("admBtn").disabled = true;
-  try { await S.db.doc("admins/" + email).set({name, role, addedBy:String(S.uid || "").toLowerCase(), at:Date.now()}); $("admName").value = ""; $("admEmail").value = ""; toast("أُضيف " + name + " (" + ROLE_T[role] + ")"); renderAdmins(); }
+  try { await S.db.doc("admins/" + email).set(Object.assign({name, role, addedBy:String(S.uid || "").toLowerCase(), at:Date.now()}, title ? {title} : {})); $("admName").value = ""; $("admEmail").value = ""; toast("أُضيف " + name + " (" + (title ? ROLE_T[title] : ROLE_T[role]) + ")"); renderAdmins(); }
   catch (e) { $("admErr").textContent = "تعذّر الإضافة. تأكد من نشر قواعد الحماية الجديدة في Firebase. المشرف يضيف المعلمين فقط."; }
   finally { $("admBtn").disabled = false; } };
 // settings tab no longer shows the staff card
