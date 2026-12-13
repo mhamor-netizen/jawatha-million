@@ -4696,8 +4696,8 @@ document.head.append(el("style", {}, `
 .audit-act{font-weight:700}
 #langBtn{font-weight:700;min-width:44px}
 `));
-const ROLE_T = {owner:"المسؤول الرئيسي", supervisor:"مشرف", principal:"مدير المرحلة", deputy:"وكيل المدرسة", teacher:"معلم"};
-const TITLES = ["principal", "deputy"];
+const ROLE_T = {owner:"المسؤول الرئيسي", supervisor:"مشرف", principal:"مدير المرحلة", principal_p:"مدير المرحلة الابتدائية", principal_m:"مدير المرحلة المتوسطة", principal_s:"مدير المرحلة الثانوية", deputy:"وكيل المدرسة", teacher:"معلم"};
+const TITLES = ["principal", "principal_p", "principal_m", "principal_s", "deputy"];
 const roleLabel = (a) => a && a.role !== "teacher" && TITLES.includes(a.title) ? ROLE_T[a.title] : ROLE_T[a && a.role === "teacher" ? "teacher" : "supervisor"];
 const SCHOOL_DOMAIN = "jawatha.edu.sa";
 const isSup = () => S.role === "owner" || S.role === "supervisor";
@@ -4766,8 +4766,8 @@ $("adTabs").append(el("button", {class:"tab", role:"tab", "data-at":"staff", "ar
 $("at-settings").after(el("div", {id:"at-staff", class:"grid", hidden:true}));
 $("at-staff").append($("admCard"));
 $("admCard").querySelector("h2").textContent = "فريق العمل";
-$("admCard").querySelector("p").textContent = "أضف عضو الفريق ببريده ودوره، ثم يفتح التطبيق ويختار «دخول المعلم» ← «عضو جديد في الفريق؟ فعّل حسابك» ويضع البريد نفسه وكلمة مرور يختارها. المعلم: الطلاب والجوائز وبنك الأسئلة والاختبارات. مدير المرحلة ووكيل المدرسة: صلاحيات المشرف نفسها. المشرف: كل ذلك مع الإعدادات وإضافة المعلمين ومراجعة سجل العمليات. إضافة المشرفين للمسؤول الرئيسي فقط.";
-$("admForm").insertBefore(el("label", {class:"f"}, "الدور", el("select", {class:"i", id:"admRole"}, el("option", {value:"teacher"}, "معلم"), el("option", {value:"supervisor"}, "مشرف"), el("option", {value:"principal"}, "مدير المرحلة"), el("option", {value:"deputy"}, "وكيل المدرسة"))), $("admBtn"));
+$("admCard").querySelector("p").textContent = "أضف عضو الفريق ببريده ودوره، ثم يفتح التطبيق ويختار «دخول المعلم» ← «عضو جديد في الفريق؟ فعّل حسابك» ويضع البريد نفسه وكلمة مرور يختارها. المعلم: الطلاب والجوائز وبنك الأسئلة والاختبارات. مديرو المراحل (الابتدائية والمتوسطة والثانوية) ووكيل المدرسة: صلاحيات المشرف نفسها. المشرف: كل ذلك مع الإعدادات وإضافة المعلمين ومراجعة سجل العمليات. إضافة المشرفين للمسؤول الرئيسي فقط.";
+$("admForm").insertBefore(el("label", {class:"f"}, "الدور", el("select", {class:"i", id:"admRole"}, el("option", {value:"teacher"}, "معلم"), el("option", {value:"supervisor"}, "مشرف"), el("option", {value:"principal_p"}, "مدير المرحلة الابتدائية"), el("option", {value:"principal_m"}, "مدير المرحلة المتوسطة"), el("option", {value:"principal_s"}, "مدير المرحلة الثانوية"), el("option", {value:"deputy"}, "وكيل المدرسة"))), $("admBtn"));
 $("admBtn").textContent = "إضافة إلى الفريق";
 $("at-staff").append(el("div", {class:"card pad grid", id:"audCard"},
   el("div", {style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"}, el("h2", {style:"font-size:18px;margin-inline-end:auto"}, "سجل العمليات"), el("span", {class:"muted num", id:"audCount"})),
@@ -4818,7 +4818,7 @@ S.staff = {};
 renderAdmins = async function () {
   const card = $("admCard"); card.hidden = S.mode !== "firebase"; if (card.hidden) return;
   const owner = S.role === "owner", sup = isSup(); $("admForm").hidden = !sup; $("admErr").textContent = "";
-  $("admRole").querySelector('option[value="supervisor"]').disabled = !owner; for (const t of TITLES) $("admRole").querySelector('option[value="' + t + '"]').disabled = !owner; if (!owner) $("admRole").value = "teacher";
+  $("admRole").querySelector('option[value="supervisor"]').disabled = !owner; for (const t of TITLES) { const o = $("admRole").querySelector('option[value="' + t + '"]'); if (o) o.disabled = !owner; } if (!owner) $("admRole").value = "teacher";
   if (!S.audit.length) { try { await loadAudit(); } catch (e) {} }
   const lastSeen = {}; for (const x of S.audit) if (x.by && !(x.by in lastSeen)) lastSeen[x.by] = x.at;
   const T = $("admTbl"); T.replaceChildren(el("tr", {}, ...["الاسم", "البريد", "الدور", "حالة البريد", "أضافه", ""].map((h) => el("th", {}, h))));
