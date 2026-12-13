@@ -1,0 +1,14 @@
+{
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "firestore.rules",
+      "check.js",
+      "**/.*"
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}
