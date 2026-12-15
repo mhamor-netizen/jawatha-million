@@ -4,10 +4,11 @@
 2) في Netlify، افتح موقع التطبيق ← Site configuration ← Environment variables وأضف:
    ELEVENLABS_API_KEY = المفتاح من ElevenLabs   (لا تضعه في أي ملف من ملفات الموقع)
    ELEVENLABS_VOICE_ID = رقم الصوت الذي تختاره من مكتبة أصوات ElevenLabs (اختياري؛ يُفضَّل صوت يتقن العربية)
-3) الصوت يعمل بدالة على الخادم، والسحب والإفلات في Netlify لا يرفع الدوال. لذلك يُرفع التطبيق بالأوامر من داخل مجلد million-app:
-   npx netlify-cli login
-   npx netlify-cli link        (أول مرة فقط، واختر موقع التطبيق)
-   npx netlify-cli deploy --prod
+3) النشر عبر GitHub (الطريقة المعتمدة الآن):
+   - ارفع محتويات مجلد million-app إلى جذر المستودع (يكون ملف index.html وملف netlify.toml ومجلد netlify في أعلى المستودع، لا داخل مجلد فرعي).
+   - في Netlify: Add new site ← Import an existing project ← GitHub ← اختر المستودع. اترك Build command فارغًا، وPublish directory نقطة (.)؛ ملف netlify.toml يضبط ذلك تلقائيًا.
+   - كل رفع جديد إلى GitHub يُنشر تلقائيًا، ومعه دالة الصوت (netlify/edge-functions/tts.js).
+   - (بديل: النشر بالأوامر npx netlify-cli deploy --prod من داخل المجلد. السحب والإفلات لا يرفع دالة الصوت.)
 4) انشر قواعد Firestore المحدّثة (أُضيفت مجموعة audio لحفظ الأصوات).
 5) ادخل التطبيق بحساب الفريق ← بنك الأسئلة ← «توليد الصوت لكل النصوص التي ليس لها صوت».
    يُولَّد صوت كل نص مرة واحدة فقط ويُحفظ، ثم يستمع إليه كل الطلاب دون استهلاك رصيد إضافي.
