@@ -5728,6 +5728,81 @@ function openIqra(skip) {
   const _ra = renderAdmin; renderAdmin = function () { const r = _ra.apply(this, arguments); try { fillG(); } catch (e) {} return r; };
 })();
 
+// ---------- v4.7: listen to «اقرأ بالعربية» passages (ElevenLabs, generated once by staff, stored in Firestore) ----------
+const TTS = {audio:null, cache:{}};
+async function ttsId(text) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text.replace(/\s+/g, " ").trim())); return [...new Uint8Array(b)].slice(0, 16).map((x) => x.toString(16).padStart(2, "0")).join(""); }
+function ttsB64(buf) { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+async function ttsGet(id) { if (TTS.cache[id]) return TTS.cache[id]; if (!RAW_DB) return null; const d = await RAW_DB.doc("audio/" + id).get(); const au = d.exists && (d.data() || {}).au; if (au) TTS.cache[id] = "data:audio/mpeg;base64," + au; return TTS.cache[id] || null; }
+async function ttsMake(text, id) {
+  if (!S.canEdit || !S.auth || !S.auth.currentUser) throw new Error("staff");
+  const token = await S.auth.currentUser.getIdToken();
+  const r = await fetch("/api/tts", {method:"POST", headers:{"content-type":"application/json", authorization:"Bearer " + token}, body:JSON.stringify({text})});
+  if (!r.ok) { let e = {}; try { e = await r.json(); } catch (x) {} throw new Error(e.error || ("http" + r.status)); }
+  const au = ttsB64(await r.arrayBuffer());
+  await RAW_DB.doc("audio/" + id).set({t:text.slice(0, 80), au, n:text.length, at:Date.now(), by:String(S.uid || "")});
+  return (TTS.cache[id] = "data:audio/mpeg;base64," + au);
+}
+function ttsStop() { try { if (TTS.audio) { TTS.audio.pause(); TTS.audio = null; } speechSynthesis.cancel(); } catch (e) {} }
+function ttsBrowser(text) {
+  if (!("speechSynthesis" in window)) return false;
+  const v = speechSynthesis.getVoices().find((x) => /^ar/i.test(x.lang)); if (!v) return false;
+  const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = .9; speechSynthesis.speak(u); return true;
+}
+const TTS_ERR = {no_key:"لم يُضبط مفتاح ElevenLabs في إعدادات Netlify بعد.", auth:"توليد الصوت لأعضاء فريق التطبيق فقط.", tts:"رفضت ElevenLabs الطلب (تحقق من الرصيد أو المفتاح).", staff:""};
+async function ttsPlay(text, btn, note) {
+  if (btn.dataset.on) { ttsStop(); btn.dataset.on = ""; btn.textContent = "🔊 استمع للنص"; return; }
+  btn.disabled = true; btn.textContent = "⏳ جارٍ التحميل…"; note.textContent = "";
+  let src = null;
+  try { const id = await ttsId(text); src = await ttsGet(id);
+    if (!src && S.canEdit) { btn.textContent = "⏳ جارٍ توليد الصوت…"; src = await ttsMake(text, id); } }
+  catch (e) { if (S.canEdit) note.textContent = TTS_ERR[e.message] || "تعذّر توليد الصوت الآن."; }
+  btn.disabled = false;
+  if (src) { ttsStop(); const a = new Audio(src); TTS.audio = a; a.onended = () => { btn.dataset.on = ""; btn.textContent = "🔊 استمع للنص"; };
+    a.play().then(() => { btn.dataset.on = "1"; btn.textContent = "⏹ إيقاف"; }).catch(() => { btn.textContent = "🔊 استمع للنص"; note.textContent = "اضغط مرة أخرى لتشغيل الصوت."; }); return; }
+  if (ttsBrowser(text)) { btn.dataset.on = "1"; btn.textContent = "⏹ إيقاف"; if (!S.canEdit) note.textContent = "صوت الجهاز مؤقتًا؛ سيُضاف صوت القارئ لهذا النص قريبًا."; return; }
+  btn.textContent = "🔊 استمع للنص"; if (!note.textContent) note.textContent = "صوت هذا النص غير متاح بعد؛ سيضيفه المعلمون قريبًا.";
+}
+(() => {
+  const css = document.createElement("style");
+  css.textContent = `.iq-listen{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+.iq-listen button{font:inherit;font-weight:700;padding:10px 16px;border-radius:12px;border:0;background:#1C4E92;color:#fff;cursor:pointer;min-height:44px}
+.iq-listen button[data-on="1"]{background:#D9203A}.iq-listen button:disabled{opacity:.7}
+.iq-listen small{color:var(--muted,#555)}`;
+  document.head.append(css);
+  // add the listen button to every opened passage
+  const _od = openDlg;
+  openDlg = function (t, kids) {
+    const r = _od.apply(this, arguments);
+    try { const p = document.querySelector("#dlgB .iq-text");
+      if (p && !document.querySelector("#dlgB .iq-listen")) { const note = el("small"), b = el("button", {type:"button"}, "🔊 استمع للنص");
+        b.onclick = () => ttsPlay(p.textContent, b, note); p.before(el("div", {class:"iq-listen"}, b, note)); } } catch (e) {}
+    return r;
+  };
+  try { $("dlg").addEventListener("close", ttsStop); } catch (e) {}
+  // staff: generate audio for every passage in one go
+  const f = $("iqForm"); if (!f) return;
+  const prog = el("span", {class:"muted", style:"font-size:13px"});
+  const btn = el("button", {class:"btn soft", type:"button"}, "🔊 توليد الصوت لكل النصوص التي ليس لها صوت");
+  btn.onclick = async () => {
+    if (S.mode !== "firebase" || !S.canEdit) { prog.textContent = "سجّل الدخول عضوًا في الفريق أولًا."; return; }
+    const gs = [...$("qG").options].map((o) => o.value); const list = [];
+    for (const g of gs) for (const p of iqraPassages(g)) list.push(p.text);
+    const uniq = [...new Set(list)]; let made = 0, have = 0, chars = 0;
+    btn.disabled = true;
+    try { for (const t of uniq) { const id = await ttsId(t);
+        if (await ttsGet(id)) { have++; } else { prog.textContent = "جارٍ التوليد: " + (made + 1) + " · موجود مسبقًا: " + have + " · من " + uniq.length; await ttsMake(t, id); made++; chars += t.length; } }
+      prog.textContent = "✓ اكتمل: وُلّد " + made + " صوتًا جديدًا (" + chars + " حرفًا من رصيد ElevenLabs)، وكان " + have + " موجودًا.";
+    } catch (e) { prog.textContent = "توقف التوليد بعد " + made + " نصًا: " + (TTS_ERR[e.message] || "تعذّر الاتصال بخدمة الصوت."); }
+    finally { btn.disabled = false; }
+  };
+  f.querySelector("h2").after(el("div", {style:"display:flex;gap:10px;align-items:center;flex-wrap:wrap"}, btn, prog));
+  const p = f.querySelector("p.muted"); if (p) p.textContent += " وعند حفظ النص يُولَّد صوته تلقائيًا ليستمع إليه الطلاب.";
+  // auto-generate audio right after a passage is saved
+  const _sub = f.onsubmit;
+  f.onsubmit = async (ev) => { const t = $("iqT").value.replace(/[«»]/g, "").trim(); await _sub.call(f, ev);
+    if (!$("iqT").value && t.length >= 50) { try { const id = await ttsId(t); if (!(await ttsGet(id))) { await ttsMake(t, id); toast("وُلّد صوت النص 🔊"); } } catch (e) { toast("حُفظ النص، وتعذّر توليد الصوت: " + (TTS_ERR[e.message] || "")); } } };
+})();
+
 </script>
 </body>
 </html>

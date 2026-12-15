@@ -28,6 +28,8 @@ service cloud.firestore {
     match /hiddenQ/{id}  { allow read: if signedIn(); allow write: if isTeacher(); }
     match /settings/{id} { allow read: if signedIn(); allow write: if isSupervisor(); }
     match /bank/{id}     { allow read: if signedIn(); allow write: if isTeacher(); }
+    // صوت نصوص «اقرأ بالعربية»: يولّده فريق التطبيق مرة واحدة ويستمع إليه الطلاب
+    match /audio/{id}    { allow read: if signedIn(); allow write: if isTeacher(); }
     match /students/{id} { allow read, update: if signedIn(); allow create, delete: if isTeacher(); }
     match /rounds/{id}   { allow read, create, update: if signedIn(); allow delete: if isTeacher(); }
     match /duels/{id}       { allow read, create, update, delete: if signedIn(); }
