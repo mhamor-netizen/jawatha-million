@@ -5570,6 +5570,159 @@ buildRound = function (grade, subj, sec, tr) {
 try { const _rbV4 = renderBank; renderBank = function () { const r = _rbV4.apply(this, arguments); try { const c = $("bankCount"); if (c && !document.getElementById("genNote")) c.parentNode.after(el("p", {id:"genNote", class:"muted", style:"margin:6px 0;font-size:13px"}, "🔄 بنك متجدد: إضافة إلى أسئلة البنك، تولّد المنصة أسئلة جديدة تلقائيًا في كل جولة (الرياضيات وMath، لغتي/العربية، الإنجليزي وLA، العلوم وScience) لكل صف، ولا يتكرر على الطالب سؤال رآه حتى ينتهي ما لم يره، ويتابعه ذلك على أي جهاز.")); } catch (e) {} return r; }; } catch (e) {}
 })();
 
+// ---------- v4.5: boys/girls sections on the login screen ----------
+(() => {
+  const css = document.createElement("style");
+  css.textContent = `.tagline{margin:4px 0 10px;font-size:clamp(17px,2.2vw,22px);font-weight:700;color:var(--stage-gold)!important;max-width:none!important}
+.brsel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.brsel button{font:inherit;font-weight:700;padding:12px 8px;border-radius:12px;border:2px solid var(--line);background:var(--surface-2);cursor:pointer;min-height:48px}
+.brsel button[aria-pressed=true]{border-color:#1C5A42;background:#E6F2EC;color:#12432F}
+.brsel button.f[aria-pressed=true]{border-color:#DB2777;background:#FCE7F3;color:#9D174D}
+.iqra-btn{display:flex;align-items:center;gap:12px;width:100%;text-align:start;font:inherit;padding:14px;border-radius:14px;border:2px solid #1C5A42;background:linear-gradient(135deg,#E6F2EC,#FFF7DB);cursor:pointer}
+.iqra-btn b{font-size:18px;display:block}.iqra-btn .ic{font-size:30px}
+.iq-text{font-size:20px;line-height:2;background:#FFFBEA;border:1px solid #F1E3A6;border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.iq-q{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.iq-q p{margin:0 0 8px;font-weight:700}
+.iq-o{display:grid;gap:6px}
+.iq-o button{font:inherit;text-align:start;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface,#fff);cursor:pointer;min-height:44px}
+.iq-o button.ok{background:#DCFCE7;border-color:#16A34A}.iq-o button.no{background:#FEE2E2;border-color:#DC2626}
+.iq-ex{font-size:14px;margin-top:6px;color:var(--muted,#555)}`;
+  document.head.append(css);
+  const h1 = document.querySelector("#v-login .show h1");
+  if (h1 && !document.querySelector(".tagline")) h1.after(el("p", {class:"tagline"}, "اختبارات مركزية ومعيارية"));
+  let br = "بنين"; try { br = localStorage.getItem("mm-br") === "بنات" ? "بنات" : "بنين"; } catch (e) {}
+  S.loginBr = br;
+  const box = el("div", {class:"brsel", role:"group", "aria-label":"القسم"},
+    el("button", {type:"button", "data-br":"بنين"}, "قسم البنين"), el("button", {type:"button", class:"f", "data-br":"بنات"}, "قسم البنات"));
+  const paint = () => { for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.br === S.loginBr); };
+  box.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; S.loginBr = b.dataset.br; try { localStorage.setItem("mm-br", S.loginBr); } catch (x) {} paint(); $("lgErr").textContent = ""; };
+  paint();
+  const card = document.querySelector("#v-login .hero .card"); if (card) card.prepend(box);
+  // student login respects the chosen section
+  const form = $("loginForm");
+  form.onsubmit = async (ev) => {
+    ev.preventDefault(); $("lgErr").textContent = "";
+    if (!S.db) { $("lgErr").textContent = "تعذّر تشغيل الحفظ. استخدم الجولة التجريبية."; return; }
+    const u = normUser($("lgUser").value), p = normDigits($("lgPin").value);
+    $("lgBtn").disabled = true;
+    try {
+      const snap = await S.db.collection("students").where("user", "==", u).limit(1).get();
+      const d = snap.docs[0];
+      if (!d || String(d.data().pin) !== p) { $("lgErr").textContent = "اسم المستخدم أو رمز الدخول غير صحيح. تأكد منهما مع معلمك."; return; }
+      const sb = brOf(d.data());
+      if (sb !== S.loginBr) { $("lgErr").textContent = "هذا الحساب مسجّل في قسم " + sb + ". اختر «قسم " + sb + "» في أعلى النموذج ثم ادخل."; return; }
+      loginAs(d.id);
+    } catch (e) { $("lgErr").textContent = "تعذّر الاتصال الآن. حاول مرة أخرى بعد لحظات."; }
+    finally { $("lgBtn").disabled = false; }
+  };
+})();
+
+// ---------- v4.5: «اقرأ بالعربية» – a reading corner that renews itself ----------
+const IQRA_K = "اقرأ بالعربية";
+function iqraPassages(grade) {
+  const by = new Map();
+  for (const q of allQuestions()) {
+    if (q.s !== "R" || String(q.g) !== String(grade)) continue;
+    const m = /^\s*«([^»]{50,})»\s*([\s\S]*)$/.exec(q.t || ""); if (!m) continue;
+    const key = m[1].trim(); if (!by.has(key)) by.set(key, {text:key, qs:[], custom:false, at:0});
+    const p = by.get(key); p.qs.push({...q, stem:m[2].trim() || "أجب عن السؤال:"}); if (q.custom) { p.custom = true; p.at = Math.max(p.at, q.at || 0); }
+  }
+  return [...by.values()].filter((p) => p.qs.length);
+}
+function iqraDay() { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
+function iqraRead() { try { return JSON.parse(localStorage.getItem("mm-iqra-" + (S.me ? S.me.user || S.me.id || "" : "")) || "[]"); } catch (e) { return []; } }
+function iqraMark(t) { try { const r = iqraRead(); if (!r.includes(t.slice(0, 60))) r.push(t.slice(0, 60)); localStorage.setItem("mm-iqra-" + (S.me.user || S.me.id || ""), JSON.stringify(r.slice(-300))); } catch (e) {} }
+function iqraPick(grade, skip) {
+  const ps = iqraPassages(grade); if (!ps.length) return null;
+  const read = iqraRead(); const fresh = ps.filter((p) => !read.includes(p.text.slice(0, 60)));
+  const newest = fresh.filter((p) => p.custom).sort((a, b) => b.at - a.at);
+  const pool = newest.length ? newest : (fresh.length ? fresh : ps);
+  const i = (iqraDay() + (skip || 0)) % pool.length; return {p:pool[i], total:ps.length, left:fresh.length};
+}
+function openIqra(skip) {
+  const st = S.me; if (!st) return;
+  const r = iqraPick(st.grade, skip || 0);
+  if (!r) { openDlg("📖 " + IQRA_K, [el("p", {}, "لا توجد نصوص قرائية لصفك بعد. سيضيف معلموك نصوصًا جديدة قريبًا.")]); return; }
+  const {p} = r; let ok = 0, done = 0;
+  const qs = p.qs.slice(0, 5).map((q) => {
+    const opts = q.o.map((t, j) => ({t, j})).sort(() => Math.random() - .5);
+    const ex = el("div", {class:"iq-ex"}); const wrap = el("div", {class:"iq-o"});
+    for (const o of opts) wrap.append(el("button", {type:"button", onclick:(e) => {
+      if (wrap.dataset.done) return; wrap.dataset.done = 1; done++;
+      const good = o.j === 0; if (good) ok++;
+      for (const b of wrap.querySelectorAll("button")) { if (b.dataset.j === "0") b.classList.add("ok"); }
+      if (!good) e.currentTarget.classList.add("no");
+      ex.textContent = (good ? "✓ أحسنت. " : "✗ الإجابة الصحيحة: " + q.o[0] + ". ") + (q.e || "");
+      if (done === qs.length) { iqraMark(p.text); res.textContent = "النتيجة: " + ok + " من " + qs.length + (ok === qs.length ? " – ممتاز!" : ""); res.hidden = false; }
+    }, "data-j":String(o.j)}, o.t));
+    return el("div", {class:"iq-q"}, el("p", {}, q.stem), wrap, ex);
+  });
+  const res = el("p", {style:"font-weight:700;margin:6px 0", hidden:true});
+  openDlg("📖 " + IQRA_K + (p.custom ? " – نص جديد" : " – نص اليوم"), [
+    el("p", {class:"muted", style:"margin:0 0 8px;font-size:13px"}, "اقرأ النص بتمهّل، ثم أجب عن الأسئلة. يتجدد النص كل يوم، وتظهر النصوص الجديدة التي يضيفها المعلمون أولًا."),
+    el("p", {class:"iq-text", dir:"rtl"}, p.text), ...qs, res,
+    el("div", {style:"display:flex;gap:8px;flex-wrap:wrap"}, el("button", {class:"btn", type:"button", onclick:() => openIqra((skip || 0) + 1)}, "نص آخر"),
+      el("span", {class:"muted", style:"align-self:center;font-size:13px"}, "نصوص صفك: " + r.total + " · لم تقرأها بعد: " + r.left))]);
+}
+(() => {
+  const _rh = renderHome;
+  renderHome = function () {
+    const r = _rh.apply(this, arguments);
+    try {
+      const st = S.me; const host = $("hmSubjects"); if (!st || !host) return r;
+      let b = document.getElementById("iqraBtn");
+      const n = iqraPassages(st.grade).length;
+      if (!b) { b = el("button", {id:"iqraBtn", class:"iqra-btn", type:"button", onclick:() => openIqra(0)}); host.closest(".card").after(el("div", {class:"card pad grid", id:"iqraCard"}, b)); }
+      b.replaceChildren(el("span", {class:"ic"}, "📖"), el("span", {}, el("b", {}, IQRA_K), el("small", {class:"muted"}, n ? "نص جديد كل يوم مع أسئلة فهم · " + n + " نصًا لصفك" : "تُضاف النصوص قريبًا")));
+    } catch (e) {}
+    return r;
+  };
+  if (S.view === "home" && S.me) renderHome();
+})();
+
+// staff: add a passage to «اقرأ بالعربية» (saved as bank questions, so it renews the corner for every student of that grade)
+(() => {
+  const host = $("at-bank"); if (!host) return;
+  const gSel = el("select", {class:"i", id:"iqG"});
+  const fillG = () => { const src = $("qG"); if (src && !gSel.options.length) for (const o of src.options) gSel.append(el("option", {value:o.value}, o.textContent)); };
+  const qBox = (i) => el("fieldset", {class:"grid", style:"border:1px solid var(--line);border-radius:12px;padding:10px"},
+    el("legend", {}, "السؤال " + (i + 1) + (i ? " (اختياري)" : "")),
+    el("label", {class:"f"}, "نص السؤال", el("input", {class:"i", id:"iqQ" + i})),
+    el("div", {class:"grid", style:"grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px"},
+      ...[0, 1, 2, 3].map((j) => el("label", {class:"f"}, j ? "بديل خاطئ " + j : "الإجابة الصحيحة", el("input", {class:"i", id:"iqA" + i + j})))),
+    el("label", {class:"f"}, "التوضيح (يظهر بعد الإجابة)", el("input", {class:"i", id:"iqE" + i})));
+  const err = el("div", {class:"err"});
+  const form = el("form", {class:"card pad grid", id:"iqForm"},
+    el("h2", {style:"font-size:18px"}, "📖 إضافة نص إلى «اقرأ بالعربية»"),
+    el("p", {class:"muted", style:"margin:0;font-size:13px"}, "النص الجديد يظهر لطلاب الصف المختار أولًا في ركن «اقرأ بالعربية»، ثم يُضاف تلقائيًا إلى أسئلة الفهم القرائي في جولات لغتي. أضيفوا نصًا أو أكثر كل أسبوع ليبقى الركن متجددًا."),
+    el("div", {class:"grid", style:"grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px"},
+      el("label", {class:"f"}, "الصف", gSel),
+      el("label", {class:"f"}, "المستوى", el("select", {class:"i", id:"iqL"}, el("option", {value:"1"}, "سهل"), el("option", {value:"2", selected:true}, "متوسط"), el("option", {value:"3"}, "صعب")))),
+    el("label", {class:"f"}, "النص القرائي (50 حرفًا على الأقل)", el("textarea", {class:"i", id:"iqT", rows:"5", style:"font-size:17px;line-height:1.9"})),
+    qBox(0), qBox(1), qBox(2), err,
+    el("button", {class:"btn", type:"submit", id:"iqBtn"}, "حفظ النص وأسئلته"));
+  form.onsubmit = async (ev) => {
+    ev.preventDefault(); err.textContent = "";
+    const t = $("iqT").value.replace(/[«»]/g, "").trim(), g = gSel.value, l = Number($("iqL").value);
+    if (t.length < 50) { err.textContent = "النص قصير جدًا؛ اكتب 50 حرفًا على الأقل."; return; }
+    const docs = [];
+    for (let i = 0; i < 3; i++) {
+      const q = $("iqQ" + i).value.trim(), o = [0, 1, 2, 3].map((j) => $("iqA" + i + j).value.trim());
+      if (!q && o.every((x) => !x)) continue;
+      if (!q || o.some((x) => !x) || new Set(o).size < 4) { err.textContent = "السؤال " + (i + 1) + ": اكتب نص السؤال وأربعة بدائل مختلفة."; return; }
+      docs.push({g, s:"R", d:"استيعاب المقروء", k:IQRA_K, l, t:"«" + t + "» " + q, o, e:$("iqE" + i).value.trim(), h:"عُد إلى النص.", at:Date.now() + i});
+    }
+    if (!docs.length) { err.textContent = "أضف سؤالًا واحدًا على الأقل."; return; }
+    if (!S.db || S.mode !== "firebase") { err.textContent = "الحفظ يحتاج الاتصال بقاعدة البيانات."; return; }
+    $("iqBtn").disabled = true;
+    try { for (const d of docs) await S.db.collection("bank").doc().set(d); toast("حُفظ النص و" + docs.length + " سؤال في «اقرأ بالعربية»"); form.reset(); }
+    catch (e) { err.textContent = "تعذّر الحفظ. تأكد من صلاحيتك في الفريق."; }
+    finally { $("iqBtn").disabled = false; }
+  };
+  host.prepend(form); fillG();
+  const _ra = renderAdmin; renderAdmin = function () { const r = _ra.apply(this, arguments); try { fillG(); } catch (e) {} return r; };
+})();
+
 </script>
 </body>
 </html>
