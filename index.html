@@ -5578,14 +5578,19 @@ try { const _rbV4 = renderBank; renderBank = function () { const r = _rbV4.apply
 .brsel button{font:inherit;font-weight:700;padding:12px 8px;border-radius:12px;border:2px solid var(--line);background:var(--surface-2);cursor:pointer;min-height:48px}
 .brsel button[aria-pressed=true]{border-color:#1C5A42;background:#E6F2EC;color:#12432F}
 .brsel button.f[aria-pressed=true]{border-color:#DB2777;background:#FCE7F3;color:#9D174D}
-.iqra-btn{display:flex;align-items:center;gap:12px;width:100%;text-align:start;font:inherit;padding:14px;border-radius:14px;border:2px solid #1C5A42;background:linear-gradient(135deg,#E6F2EC,#FFF7DB);cursor:pointer}
-.iqra-btn b{font-size:18px;display:block}.iqra-btn .ic{font-size:30px}
-.iq-text{font-size:20px;line-height:2;background:#FFFBEA;border:1px solid #F1E3A6;border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.iqra-btn{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;width:100%;text-align:start;font:inherit;padding:18px 16px 22px;border-radius:16px;border:0;color:#fff;background:linear-gradient(135deg,#1C4E92 0%,#1E6494 100%);box-shadow:0 6px 16px rgba(28,78,146,.25);cursor:pointer}
+.iqra-btn::after{content:"";position:absolute;inset:auto 0 0 0;height:7px;background:linear-gradient(90deg,#1C4E92 0 25%,#62A84C 25% 50%,#F2AA1C 50% 75%,#D9203A 75% 100%)}
+.iqra-btn:hover{filter:brightness(1.08)}.iqra-btn:focus-visible{outline:3px solid #F2AA1C;outline-offset:2px}
+.iqra-btn b{font-size:20px;display:block;color:#fff}.iqra-btn small{color:#DCEAF7!important}
+.iqra-btn .ic{display:grid;place-items:center;width:52px;height:52px;flex:0 0 52px;border-radius:14px;background:#F2AA1C;font-size:28px}
+#iqraCard{border-top:0}
+.iq-text{font-size:20px;line-height:2;background:#FFF8E6;border:1px solid #F2AA1C;border-inline-start:6px solid #1C4E92;border-radius:12px;padding:14px 16px;margin:0 0 12px;color:#1A2433}
 .iq-q{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .iq-q p{margin:0 0 8px;font-weight:700}
 .iq-o{display:grid;gap:6px}
 .iq-o button{font:inherit;text-align:start;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface,#fff);cursor:pointer;min-height:44px}
-.iq-o button.ok{background:#DCFCE7;border-color:#16A34A}.iq-o button.no{background:#FEE2E2;border-color:#DC2626}
+.iq-o button.ok{background:#E3F2DC;border-color:#62A84C}.iq-o button.no{background:#FBE2E5;border-color:#D9203A}
+#iqForm{border-top:6px solid #1C4E92}#iqForm h2{color:#1C4E92}
 .iq-ex{font-size:14px;margin-top:6px;color:var(--muted,#555)}`;
   document.head.append(css);
   const h1 = document.querySelector("#v-login .show h1");
